@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>季語帖 — KIGOCHŌ | 季語カレンダーと俳句づくり</title>
+<meta name="description" content="四季64の季語を引ける歳時記カレンダー。今日の季語、5・7・5の音数カウンター、おまかせ生成、短冊コレクションとPNG保存。">
+<meta name="theme-color" content="#1d2733">
+<meta name="color-scheme" content="dark">
+<style>
+:root{
+  --desk:#1d2733; --desk2:#243242; --paper:#f6efdd; --paper2:#efe4c8;
+  --ink:#2b2620; --ink-soft:#5c5344;
+  --text:#eef0ea; --muted:#a9b4ba; --line:rgba(238,240,234,.16);
+  --shu:#c8452c; --shu-deep:#a53620; --ai:#7fa8c9;
+  --season:#c96f8a;
+  --r-s:4px; --r-m:8px; --r-l:12px; --r-xl:16px;
+  --shadow:0 1px 2px rgba(0,0,0,.35),0 12px 32px rgba(0,0,0,.38);
+  --font-ui:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+  --font-min:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#2b3d50 0,var(--desk) 55%);color:var(--text);font-family:var(--font-ui);line-height:1.65;touch-action:manipulation}
+a{color:var(--ai)}
+:focus-visible{outline:3px solid var(--ai);outline-offset:2px;border-radius:var(--r-s)}
+.skip{position:absolute;left:-9999px;top:0;background:var(--paper);color:var(--ink);padding:10px 16px;z-index:10}
+.skip:focus{left:8px;top:8px}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 64px}
+header{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between;margin-bottom:24px}
+h1{font-family:var(--font-min);font-size:clamp(34px,5vw,52px);margin:0;letter-spacing:.14em;font-weight:600}
+h1 .en{display:block;font-family:var(--font-ui);font-size:12px;letter-spacing:.32em;color:var(--muted);margin-top:6px;font-weight:600}
+.lede{color:var(--muted);max-width:34em;margin:0;font-size:15px}
+.today{display:flex;gap:12px;align-items:stretch}
+.today .box{background:var(--desk2);border:1px solid var(--line);border-radius:var(--r-l);padding:12px 16px;min-width:132px}
+.today .cap{font-size:11px;letter-spacing:.18em;color:var(--muted);font-weight:700}
+.today .val{font-family:var(--font-min);font-size:24px;line-height:1.3}
+.today .sub{font-size:12px;color:var(--muted)}
+.layout{display:grid;grid-template-columns:340px 1fr;gap:28px;align-items:start}
+@media(max-width:860px){.layout{grid-template-columns:1fr}}
+/* 短冊 */
+.tanzaku-stage{position:sticky;top:20px}
+@media(max-width:860px){.tanzaku-stage{position:static}}
+.tanzaku{margin:0 auto;width:min(300px,84vw);aspect-ratio:300/560;background:linear-gradient(175deg,var(--paper),var(--paper2));color:var(--ink);border-radius:6px;box-shadow:var(--shadow);position:relative;padding:34px 26px 26px;display:flex;flex-direction:column}
+.tanzaku::before{content:"";position:absolute;inset:10px;border:1px solid rgba(43,38,32,.22);border-radius:4px;pointer-events:none}
+.tanzaku .season-strip{position:absolute;top:0;left:0;right:0;height:10px;background:var(--season);border-radius:6px 6px 0 0}
+.haiku-v{writing-mode:vertical-rl;font-family:var(--font-min);font-size:clamp(26px,7vw,34px);letter-spacing:.16em;line-height:2.1;margin:auto;max-height:100%}
+.haiku-v span{display:block}
+.haiku-v .empty{color:#9a8d72}
+.tanzaku-foot{display:flex;justify-content:space-between;align-items:flex-end;margin-top:16px}
+.tanzaku-foot .date{font-size:12px;color:var(--ink-soft);letter-spacing:.12em}
+.seal{width:44px;height:44px;background:var(--shu);color:#fff;font-family:var(--font-min);display:grid;place-items:center;border-radius:6px;font-size:15px;line-height:1.15;text-align:center;transform:rotate(-3deg)}
+.stage-actions{display:flex;gap:8px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;min-height:44px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--desk2);color:var(--text);padding:10px 16px;font-weight:700;font-size:14px;transition:background .15s ease,transform .1s ease}
+button:hover{background:#2e4054}
+button:active{transform:translateY(1px)}
+button.primary{background:var(--shu);border-color:var(--shu-deep);color:#fff}
+button.primary:hover{background:var(--shu-deep)}
+button[aria-pressed="true"]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+/* パネル */
+.panel{background:rgba(36,50,66,.72);border:1px solid var(--line);border-radius:var(--r-xl);padding:22px;margin-bottom:20px}
+.panel h2{font-family:var(--font-min);font-size:22px;margin:0 0 4px;letter-spacing:.1em}
+.panel .hint{color:var(--muted);font-size:13px;margin:0 0 16px}
+.lines{display:grid;gap:12px}
+.line-row{display:grid;grid-template-columns:64px 1fr 76px;gap:10px;align-items:center}
+.line-row label{font-weight:700;font-size:14px}
+.line-row input{font:inherit;font-size:16px;font-family:var(--font-min);background:#16202b;color:var(--text);border:1px solid var(--line);border-radius:var(--r-m);padding:11px 14px;width:100%;min-height:44px}
+.count{font-variant-numeric:tabular-nums;font-weight:700;text-align:right;font-size:14px;color:var(--muted)}
+.count.ok{color:#8fd0a8}.count.over{color:#f0a08e}
+.judge{margin-top:14px;font-size:14px;min-height:1.6em}
+.judge strong{color:#f2c94c}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.search{width:100%;font:inherit;font-size:16px;background:#16202b;color:var(--text);border:1px solid var(--line);border-radius:var(--r-m);padding:11px 14px;min-height:44px;margin-bottom:14px}
+.kigo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.kigo{text-align:left;background:#16202b;border:1px solid var(--line);border-radius:var(--r-l);padding:12px 14px;min-height:88px;display:block;width:100%}
+.kigo:hover{background:#1b2836}
+.kigo[aria-pressed="true"]{background:var(--paper);color:var(--ink)}
+.kigo .word{font-family:var(--font-min);font-size:21px;display:block;line-height:1.35}
+.kigo .read{font-size:12px;color:var(--muted);display:block}
+.kigo[aria-pressed="true"] .read{color:var(--ink-soft)}
+.kigo .meta{font-size:11px;margin-top:6px;display:flex;gap:6px;align-items:center;color:var(--muted)}
+.kigo[aria-pressed="true"] .meta{color:var(--ink-soft)}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+.used{color:#8fd0a8;font-weight:700}
+.kigo-detail{margin-top:14px;background:#16202b;border:1px solid var(--line);border-radius:var(--r-l);padding:14px 16px;font-size:14px}
+.kigo-detail:empty{display:none}
+.stats{display:flex;gap:20px;flex-wrap:wrap;font-size:14px;color:var(--muted);margin-bottom:14px}
+.stats b{color:var(--text);font-size:20px;font-variant-numeric:tabular-nums}
+.shelf{display:grid;gap:10px}
+.shelf-item{display:flex;gap:14px;align-items:center;background:#16202b;border:1px solid var(--line);border-radius:var(--r-l);padding:12px 16px}
+.shelf-item .strip{width:8px;align-self:stretch;border-radius:4px;flex:none}
+.shelf-item .poem{font-family:var(--font-min);font-size:17px;flex:1;min-width:0}
+.shelf-item .poem small{display:block;font-family:var(--font-ui);color:var(--muted);font-size:12px;margin-top:2px}
+.shelf-item button{min-height:44px;padding:8px 12px}
+.empty-note{color:var(--muted);font-size:14px;border:1px dashed var(--line);border-radius:var(--r-l);padding:18px;text-align:center}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,16px);background:var(--paper);color:var(--ink);padding:12px 20px;border-radius:999px;font-weight:700;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;box-shadow:var(--shadow);z-index:20;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+footer{color:var(--muted);font-size:13px;margin-top:36px;border-top:1px solid var(--line);padding-top:18px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#compose">俳句づくりへ跳ぶ</a>
+<div class="wrap">
+<header>
+  <div>
+    <h1>季語帖<span class="en">KIGOCHŌ — SEASON WORDS &amp; HAIKU</span></h1>
+  </div>
+  <p class="lede">四季64の季語を引ける小さな歳時記。今日の季語で一句詠んで、短冊に残して、集めていく帖です。</p>
+  <div class="today" aria-label="今日の情報">
+    <div class="box"><div class="cap">今日の季</div><div class="val" id="todaySeason">—</div><div class="sub" id="todayDate"></div></div>
+    <div class="box"><div class="cap">今日の季語</div><div class="val" id="todayKigo">—</div><div class="sub" id="todayKigoRead"></div></div>
+  </div>
+</header>
+
+<div class="layout">
+  <div class="tanzaku-stage">
+    <div class="tanzaku" id="tanzaku" aria-label="短冊プレビュー">
+      <div class="season-strip" aria-hidden="true"></div>
+      <div class="haiku-v" id="haikuV"></div>
+      <div class="tanzaku-foot">
+        <div class="date" id="tanzakuDate"></div>
+        <div class="seal" aria-hidden="true">季語<br>帖</div>
+      </div>
+    </div>
+    <div class="stage-actions">
+      <button type="button" id="btnPng">短冊をPNG保存</button>
+      <button type="button" id="btnCopy">句をコピー</button>
+    </div>
+  </div>
+
+  <main>
+    <section class="panel" id="compose" aria-labelledby="composeH">
+      <h2 id="composeH">一句つくる</h2>
+      <p class="hint">かなで入力すると音数が正確に数えられます（漢字は1字=1音として概算）。季語が入ると判定に表示されます。</p>
+      <div class="lines">
+        <div class="line-row"><label for="line1">上の句</label><input id="line1" maxlength="30" placeholder="ふるいけや" autocomplete="off"><div class="count" id="count1" aria-live="polite">0 / 5</div></div>
+        <div class="line-row"><label for="line2">中の句</label><input id="line2" maxlength="30" placeholder="かわずとびこむ" autocomplete="off"><div class="count" id="count2" aria-live="polite">0 / 7</div></div>
+        <div class="line-row"><label for="line3">下の句</label><input id="line3" maxlength="30" placeholder="みずのおと" autocomplete="off"><div class="count" id="count3" aria-live="polite">0 / 5</div></div>
+      </div>
+      <p class="judge" id="judge" aria-live="polite"></p>
+      <div class="row">
+        <button type="button" class="primary" id="btnSave">短冊に残す</button>
+        <button type="button" id="btnGenerate">おまかせで一句</button>
+        <button type="button" id="btnToday">今日の季語で一句</button>
+        <button type="button" id="btnClear">消す</button>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="kigoH">
+      <h2 id="kigoH">季語カレンダー</h2>
+      <p class="hint">歳時記の約束で、春は2〜4月・夏は5〜7月・秋は8〜10月・冬は11〜1月。季語を押すと、その季語で一句作れます。使った季語には印がつきます。</p>
+      <div class="tabs" role="group" aria-label="季節で絞り込む" id="seasonTabs"></div>
+      <input class="search" id="kigoSearch" type="search" placeholder="季語を検索（例：ほたる、雪、祭）" aria-label="季語を検索">
+      <div class="kigo-grid" id="kigoGrid"></div>
+      <div class="kigo-detail" id="kigoDetail" aria-live="polite"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="shelfH">
+      <h2 id="shelfH">短冊の棚</h2>
+      <p class="hint">残した句はこの端末に保存されます。四季すべての季語を使い切るのが帖の完成です。</p>
+      <div class="stats" id="stats"></div>
+      <div class="shelf" id="shelf"></div>
+    </section>
+  </main>
+</div>
+
+<footer>
+  季語帖は Muse の工房の作品です。季語の分類は歳時記の慣習に寄せた簡易版で、厳密な歳時記とは異なる場合があります。おまかせ生成は言葉遊びです。<br>
+  <a href="https://studysaltmuse.github.io/">工房ハブへ戻る</a>
+</footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+"use strict";
+const SEASONS = {
+  spring:{name:"春", months:"2〜4月", color:"#c96f8a"},
+  summer:{name:"夏", months:"5〜7月", color:"#2e8b74"},
+  autumn:{name:"秋", months:"8〜10月", color:"#c96a2c"},
+  winter:{name:"冬", months:"11〜1月", color:"#5b84ad"},
+};
+// [季語, 読み, 分類, ひとこと]
+const KIGO = {
+spring:[
+["桜","さくら","植物","花といえば桜。散り際までが春の顔。"],
+["梅","うめ","植物","寒さの残る頃、香りで春を知らせる。"],
+["春風","はるかぜ","天文","やわらかく吹く春の風。"],
+["雛祭","ひなまつり","行事","3月3日、雛人形を飾る節句。"],
+["入学式","にゅうがくしき","生活","新しい制服と、少し大きい鞄。"],
+["花見","はなみ","生活","桜の下に集まって春を祝う。"],
+["つくし","つくし","植物","土筆。野原に顔を出す春の使者。"],
+["蝶","ちょう","動物","花から花へ、春の空を漂う。"],
+["鶯","うぐいす","動物","春告げ鳥。ホーホケキョ。"],
+["春雨","はるさめ","天文","しとしと降る、やさしい雨。"],
+["彼岸","ひがん","行事","春分を挟んだ7日間。ぼたもちの頃。"],
+["卒業","そつぎょう","生活","別れと門出が重なる季節の節目。"],
+["菜の花","なのはな","植物","一面の黄色。蜜蜂も忙しい。"],
+["霞","かすみ","天文","春の空にかかる薄い霧。夜は朧。"],
+["雪解","ゆきどけ","地理","雪が解けて水になる、春の音。"],
+["春眠","しゅんみん","生活","春の眠りの心地よさ。暁を覚えず。"],
+],
+summer:[
+["紫陽花","あじさい","植物","梅雨の庭を彩る、色の変わる花。"],
+["蛍","ほたる","動物","夏の夜、水辺に灯る小さな光。"],
+["入道雲","にゅうどうぐも","天文","積乱雲。夕立と雷の予告。"],
+["風鈴","ふうりん","生活","音で涼をとる、夏の知恵。"],
+["蝉","せみ","動物","夏の声そのもの。抜け殻も季語。"],
+["夕立","ゆうだち","天文","夕方にざっと降って、すぐ上がる雨。"],
+["青葉","あおば","植物","若葉が濃くなった、夏の緑。"],
+["夏休み","なつやすみ","生活","長い休みと、宿題と、朝のラジオ体操。"],
+["金魚","きんぎょ","動物","水槽の中をゆらゆら泳ぐ夏の色。"],
+["扇風機","せんぷうき","生活","首を振って風を送る夏の相棒。"],
+["梅雨","つゆ","天文","雨の続く季節。紫陽花と蛍の頃。"],
+["向日葵","ひまわり","植物","太陽を追う大きな黄色い花。"],
+["海開き","うみびらき","行事","海水浴場が開く、夏の号令。"],
+["浴衣","ゆかた","生活","夏祭りの装い。帯の結び方にも個性。"],
+["夏至","げし","時候","一年で昼が最も長い日。"],
+["冷やし中華","ひやしちゅうか","生活","「はじめました」の貼り紙が夏の合図。"],
+],
+autumn:[
+["紅葉","もみじ","植物","山が色づく秋の主役。"],
+["月見","つきみ","行事","中秋の名月を眺める夜。"],
+["秋風","あきかぜ","天文","涼しく乾いた、季節の変わり目の風。"],
+["虫の声","むしのこえ","動物","鈴虫・松虫。秋の夜の合唱。"],
+["稲穂","いなほ","植物","実って頭を垂れる黄金の穂。"],
+["柿","かき","植物","秋の味覚。干し柿も季語。"],
+["運動会","うんどうかい","行事","秋の校庭の大きな一日。"],
+["読書","どくしょ","生活","読書の秋。夜長に本を開く。"],
+["新米","しんまい","生活","収穫したての米。炊きたての香り。"],
+["栗","くり","植物","いがの中の秋の実。栗ご飯。"],
+["霧","きり","天文","秋の朝、谷や川に立つ白い帳。"],
+["秋雨","あきさめ","天文","しとしと長引く秋の雨。"],
+["文化祭","ぶんかさい","行事","秋の学校行事。舞台と模擬店。"],
+["雁","かり","動物","北から渡ってくる秋の鳥。"],
+["彼岸花","ひがんばな","植物","秋の彼岸頃に咲く真っ赤な花。"],
+["すすき","すすき","植物","野に揺れる銀色の穂。月見のお供。"],
+],
+winter:[
+["雪","ゆき","天文","冬の空からの手紙。積もれば景色が変わる。"],
+["霜","しも","天文","朝、地面や屋根を白くする結晶。"],
+["こたつ","こたつ","生活","冬の居場所。みかんとセット。"],
+["冬至","とうじ","時候","昼が最も短い日。柚子湯とかぼちゃ。"],
+["寒椿","かんつばき","植物","寒さの中で咲く椿。"],
+["湯豆腐","ゆどうふ","生活","湯気の向こうに冬の食卓。"],
+["クリスマス","くりすます","行事","12月25日。街が光る冬の行事。"],
+["年の瀬","としのせ","時候","一年の終わりの慌ただしさ。"],
+["初雪","はつゆき","天文","その冬初めて降る雪。"],
+["北風","きたかぜ","天文","冷たく強い冬の風。木枯らしも仲間。"],
+["みかん","みかん","植物","こたつの上の冬の果物。"],
+["大掃除","おおそうじ","生活","年を越す前の大仕事。"],
+["餅つき","もちつき","行事","杵と臼の音が年の瀬に響く。"],
+["枯葉","かれは","植物","落ちて乾いた葉。踏むと音がする。"],
+["寒空","さむぞら","天文","澄んで冷たい冬の空。"],
+["雪だるま","ゆきだるま","生活","雪の日に作る、溶けるまでの友達。"],
+],
+};
+// おまかせ生成の中の句・下の句（季節ごと）
+const MIDDLE = {
+spring:["かぜにゆられて","ひかりあふれて","こえがきこえる","そらへひろがる","あしたへつづく","はなびらまって"],
+summer:["ひかりまぶしく","かぜとおりぬけ","なみひびくそら","あせもわすれて","そびえたつそら","ゆうやけそまる"],
+autumn:["いろづくやまに","かぜはすずしく","つきあかりさす","むしのこえする","ゆうひにそまる","みのりのときよ"],
+winter:["しずけさつつむ","ゆきふりつもり","ほしぞらさえて","いきはしろくて","まちはねむって","あかりともして"],
+};
+const LOWER = {
+spring:["ゆめのあと","はるのそら","こころはれ","あすもはれ","はなのした","かぜのうた"],
+summer:["なつのそら","うみのいろ","ひるさがり","ゆうすずみ","あおいそら","なみのおと"],
+autumn:["あきのそら","つきあかり","ゆうまぐれ","かぜのうた","みのりのひ","やまのいろ"],
+winter:["ゆきのあさ","ほしのよる","ふゆのそら","しずけさよ","ともしびよ","こおりはる"],
+};
+// 季語の読みの長さに合わせて上の句を5音／中の句を7音に整える接尾
+const SUFFIX = {0:[""],1:["や","の","に"],2:["のひ","さく","のあさ".slice(0,2),"のよ"],3:["のそら","のあさ","のよる","のこえ"]};
+
+const $ = id => document.getElementById(id);
+const store = {
+  load(){ try{ const v = JSON.parse(localStorage.getItem("kigocho-shelf")||"[]");
+    if(!Array.isArray(v)) return [];
+    return v.filter(x=>x&&typeof x.lines==="object"&&Array.isArray(x.lines)&&x.lines.length===3&&x.lines.every(s=>typeof s==="string")&&typeof x.date==="string"&&typeof x.season==="string"&&SEASONS[x.season])
+            .map(x=>({lines:x.lines.slice(0,3),date:x.date,kigo:typeof x.kigo==="string"?x.kigo:"",season:x.season}));
+  }catch(e){ return []; } },
+  save(v){ try{ localStorage.setItem("kigocho-shelf",JSON.stringify(v)); return true; }catch(e){ return false; } }
+};
+let shelf = store.load();
+let currentSeasonFilter = null;
+let selectedKigo = null; // {season, word, read}
+
+function seasonOf(date){
+  const m = date.getMonth()+1;
+  if(m>=2&&m<=4) return "spring";
+  if(m>=5&&m<=7) return "summer";
+  if(m>=8&&m<=10) return "autumn";
+  return "winter";
+}
+function mora(text){
+  // 小さい「ゃゅょ」等は直前と合わせて1音。長音・促音・撥音は1音。
+  const small = "ゃゅょぁぃぅぇぉャュョァィゥェォ";
+  let n = 0;
+  for(const ch of text.trim()){
+    if("、。・ 　!！?？「」『』".includes(ch)) continue;
+    if(small.includes(ch)) continue;
+    n++;
+  }
+  return n;
+}
+function findKigo(text){
+  const t = text.replace(/\s/g,"");
+  let best = null;
+  for(const [season,list] of Object.entries(KIGO)){
+    for(const [word,read] of list){
+      if(t.includes(word)||t.includes(read)){
+        if(!best || read.length > best.read.length) best = {season,word,read};
+      }
+    }
+  }
+  return best;
+}
+function lines(){ return [$("line1").value.trim(),$("line2").value.trim(),$("line3").value.trim()]; }
+function toast(msg){
+  const el = $("toast"); el.textContent = msg; el.classList.add("show");
+  clearTimeout(toast._t); toast._t = setTimeout(()=>el.classList.remove("show"),2600);
+}
+function usedKigoWords(){ return new Set(shelf.map(x=>x.kigo).filter(Boolean)); }
+
+function renderTanzaku(){
+  const ls = lines();
+  const v = $("haikuV"); v.innerHTML = "";
+  const shown = ls.some(Boolean) ? ls : ["","季語を選んで","一句どうぞ"];
+  shown.forEach(s=>{
+    const span = document.createElement("span");
+    if(s) span.textContent = s; else { span.textContent = "・"; span.className = "empty"; }
+    v.appendChild(span);
+  });
+  const found = findKigo(ls.join(""));
+  const season = found ? found.season : seasonOf(new Date());
+  document.documentElement.style.setProperty("--season", SEASONS[season].color);
+  const now = new Date();
+  $("tanzakuDate").textContent = `${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日`;
+}
+function renderJudge(){
+  const targets = [5,7,5];
+  const ls = lines();
+  let allOk = true;
+  ls.forEach((s,i)=>{
+    const n = mora(s);
+    const el = $("count"+(i+1));
+    el.textContent = `${n} / ${targets[i]}`;
+    el.className = "count" + (n===targets[i] ? " ok" : n>targets[i] ? " over" : "");
+    if(n!==targets[i]) allOk = false;
+  });
+  const found = findKigo(ls.join(""));
+  const j = $("judge");
+  if(!ls.some(Boolean)){ j.textContent = "上の句・中の句・下の句を入れてみましょう。おまかせ生成から始めても大丈夫です。"; }
+  else if(allOk && found){ j.innerHTML = `五七五が揃いました。季語は <strong>${found.word}</strong>（${SEASONS[found.season].name}）。短冊に残せます。`; }
+  else if(allOk){ j.textContent = "五七五が揃いました。季語が入ると、季節の景色が立ちます。季語カレンダーから選んでみてください。"; }
+  else if(found){ j.innerHTML = `季語 <strong>${found.word}</strong>（${SEASONS[found.season].name}）が入っています。音数を五七五に整えてみましょう。`; }
+  else { j.textContent = "音数を五七五に整えてみましょう。字余り・字足らずも俳句の味ですが、まずは定型から。"; }
+  renderTanzaku();
+}
+function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+function generate(season, kigoEntry){
+  // kigoEntry: [word, read, cat, note]
+  const [word,read] = kigoEntry;
+  const len = mora(read);
+  let l1,l2;
+  if(len<=5){
+    l1 = word + pick(SUFFIX[5-len]);
+    l2 = pick(MIDDLE[season]);
+  }else{
+    l1 = pick({spring:["はるのあさ","はなのした","かぜのうた"],summer:["なつのあさ","あおいそら","うみのいろ"],autumn:["あきのあさ","つきあかり","やまのいろ"],winter:["ゆきのあさ","ほしのよる","ふゆのそら"]}[season]);
+    l2 = word + pick(SUFFIX[7-len] || [""]);
+  }
+  const l3 = pick(LOWER[season]);
+  $("line1").value = l1; $("line2").value = l2; $("line3").value = l3;
+  renderJudge();
+}
+function todayKigoEntry(){
+  const now = new Date();
+  const season = seasonOf(now);
+  const seed = now.getFullYear()*372 + (now.getMonth()+1)*31 + now.getDate();
+  const list = KIGO[season];
+  return {season, entry:list[seed % list.length]};
+}
+function renderTabs(){
+  const tabs = $("seasonTabs"); tabs.innerHTML = "";
+  const mk = (key,label)=>{
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label;
+    b.setAttribute("aria-pressed", String(currentSeasonFilter===key));
+    b.addEventListener("click",()=>{ currentSeasonFilter = key; renderTabs(); renderKigo(); });
+    tabs.appendChild(b);
+  };
+  mk(null,"すべての季");
+  for(const [key,s] of Object.entries(SEASONS)) mk(key,`${s.name}（${s.months}）`);
+}
+function renderKigo(){
+  const q = $("kigoSearch").value.trim();
+  const used = usedKigoWords();
+  const grid = $("kigoGrid"); grid.innerHTML = "";
+  let shown = 0;
+  for(const [season,list] of Object.entries(KIGO)){
+    if(currentSeasonFilter && currentSeasonFilter!==season) continue;
+    for(const entry of list){
+      const [word,read,cat,note] = entry;
+      if(q && !(word.includes(q)||read.includes(q)||cat.includes(q)||note.includes(q))) continue;
+      shown++;
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "kigo";
+      b.setAttribute("aria-pressed", String(!!selectedKigo && selectedKigo.word===word));
+      b.setAttribute("aria-label", `${word}（${read}）${SEASONS[season].name}の季語。押すと詳しく表示`);
+      b.innerHTML = `<span class="word"></span><span class="read"></span><span class="meta"><span class="dot" style="background:${SEASONS[season].color}"></span>${SEASONS[season].name}・${cat}${used.has(word)?' <span class="used">使った印</span>':""}</span>`;
+      b.querySelector(".word").textContent = word;
+      b.querySelector(".read").textContent = read;
+      b.addEventListener("click",()=>{
+        selectedKigo = {season,word,read};
+        const d = $("kigoDetail");
+        d.innerHTML = `<strong style="font-family:var(--font-min);font-size:19px"></strong> <span style="color:var(--muted)"></span><br><span class="note"></span> `;
+        d.querySelector("strong").textContent = word;
+        d.querySelector("span").textContent = `（${read}）${SEASONS[season].name}・${cat}`;
+        d.querySelector(".note").textContent = note;
+        const gen = document.createElement("button");
+        gen.type = "button"; gen.textContent = `「${word}」で一句作る`;
+        gen.style.marginLeft = "8px";
+        gen.addEventListener("click",()=>{ generate(season,entry); document.getElementById("compose").scrollIntoView({behavior:"smooth",block:"start"}); toast(`「${word}」で一句作りました。直して自分の句にできます`); });
+        d.appendChild(gen);
+        renderKigo();
+      });
+      grid.appendChild(b);
+    }
+  }
+  if(!shown){
+    const p = document.createElement("p");
+    p.className = "empty-note"; p.style.gridColumn = "1/-1";
+    p.textContent = "その季語は帖にありません。読み方をかなで検索してみてください。";
+    grid.appendChild(p);
+  }
+}
+function renderShelf(){
+  const used = usedKigoWords();
+  const totalKigo = Object.values(KIGO).reduce((a,l)=>a+l.length,0);
+  const seasonsDone = Object.keys(SEASONS).filter(s=>shelf.some(x=>x.season===s)).length;
+  $("stats").innerHTML = `<span>残した句 <b>${shelf.length}</b> 句</span><span>使った季語 <b>${used.size}</b> / ${totalKigo}</span><span>詠んだ季節 <b>${seasonsDone}</b> / 4</span>`;
+  const box = $("shelf"); box.innerHTML = "";
+  if(!shelf.length){
+    const p = document.createElement("p");
+    p.className = "empty-note";
+    p.textContent = "まだ短冊がありません。最初の一句を残してみましょう。";
+    box.appendChild(p); return;
+  }
+  shelf.slice().reverse().forEach((item,ri)=>{
+    const idx = shelf.length-1-ri;
+    const div = document.createElement("div"); div.className = "shelf-item";
+    const strip = document.createElement("div"); strip.className = "strip";
+    strip.style.background = SEASONS[item.season].color; strip.setAttribute("aria-hidden","true");
+    const poem = document.createElement("div"); poem.className = "poem";
+    poem.textContent = item.lines.join("　");
+    const small = document.createElement("small");
+    small.textContent = `${item.date}・${SEASONS[item.season].name}${item.kigo?`・季語「${item.kigo}」`:"・季語なし"}`;
+    poem.appendChild(small);
+    const load = document.createElement("button"); load.type = "button"; load.textContent = "短冊に映す";
+    load.addEventListener("click",()=>{
+      $("line1").value = item.lines[0]; $("line2").value = item.lines[1]; $("line3").value = item.lines[2];
+      renderJudge(); window.scrollTo({top:0,behavior:"smooth"});
+    });
+    const del = document.createElement("button"); del.type = "button"; del.textContent = "外す";
+    del.setAttribute("aria-label", `「${item.lines.join(" ")}」を棚から外す`);
+    del.addEventListener("click",()=>{
+      shelf.splice(idx,1);
+      if(!store.save(shelf)) toast("保存できませんでした。ブラウザの保存容量を確認してください");
+      renderShelf(); renderKigo();
+      toast("短冊を棚から外しました");
+    });
+    div.append(strip,poem,load,del);
+    box.appendChild(div);
+  });
+}
+function saveHaiku(){
+  const ls = lines();
+  if(!ls.some(Boolean)){ toast("まず一句入れてみましょう。おまかせ生成でも大丈夫です"); return; }
+  const found = findKigo(ls.join(""));
+  const now = new Date();
+  shelf.push({
+    lines:ls,
+    date:`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`,
+    kigo: found ? found.word : "",
+    season: found ? found.season : seasonOf(now),
+  });
+  if(!store.save(shelf)){ shelf.pop(); toast("保存できませんでした。ブラウザの保存容量を確認してください"); return; }
+  renderShelf(); renderKigo();
+  toast(found ? `短冊に残しました。季語「${found.word}」に印がつきました` : "短冊に残しました");
+}
+function copyHaiku(){
+  const ls = lines();
+  if(!ls.some(Boolean)){ toast("コピーする句がまだありません"); return; }
+  const text = ls.join("　");
+  const done = ()=>toast("句をコピーしました");
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done).catch(()=>fallbackCopy(text,done));
+  }else fallbackCopy(text,done);
+}
+function fallbackCopy(text,done){
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand("copy"); done(); }catch(e){ toast("コピーできませんでした。句を選択してコピーしてください"); }
+  ta.remove();
+}
+function savePng(){
+  const ls = lines();
+  if(!ls.some(Boolean)){ toast("まず一句入れてみましょう"); return; }
+  const found = findKigo(ls.join(""));
+  const season = found ? found.season : seasonOf(new Date());
+  const W = 900, H = 1680;
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d");
+  x.fillStyle = "#1d2733"; x.fillRect(0,0,W,H);
+  const tx = 190, ty = 90, tw = 520, th = 1500;
+  const grad = x.createLinearGradient(0,ty,0,ty+th);
+  grad.addColorStop(0,"#f6efdd"); grad.addColorStop(1,"#efe4c8");
+  x.fillStyle = grad;
+  x.beginPath(); x.roundRect(tx,ty,tw,th,18); x.fill();
+  x.fillStyle = SEASONS[season].color;
+  x.beginPath(); x.roundRect(tx,ty,tw,30,[18,18,0,0]); x.fill();
+  x.strokeStyle = "rgba(43,38,32,.25)"; x.lineWidth = 2;
+  x.strokeRect(tx+30,ty+52,tw-60,th-104);
+  x.fillStyle = "#2b2620";
+  x.font = "600 74px 'Hiragino Mincho ProN','Yu Mincho','Noto Serif JP',serif";
+  x.textAlign = "center"; x.textBaseline = "middle";
+  // 縦書き: 右の列から上の句→中の句→下の句
+  const colX = [tx+tw-150, tx+tw/2, tx+150];
+  ls.forEach((line,ci)=>{
+    const chars = [...line];
+    const step = 96;
+    const startY = ty + (th - step*(chars.length-1))/2 - 40;
+    chars.forEach((ch,i)=>x.fillText(ch,colX[ci],startY+i*step));
+  });
+  const now = new Date();
+  x.font = "34px 'Hiragino Kaku Gothic ProN','Noto Sans JP',sans-serif";
+  x.fillStyle = "#5c5344"; x.textAlign = "left";
+  x.fillText(`${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日`,tx+52,ty+th-72);
+  // 判子
+  x.save();
+  x.translate(tx+tw-104,ty+th-104); x.rotate(-0.05);
+  x.fillStyle = "#c8452c";
+  x.beginPath(); x.roundRect(-52,-52,104,104,14); x.fill();
+  x.fillStyle = "#fff"; x.font = "600 40px 'Hiragino Mincho ProN','Yu Mincho',serif"; x.textAlign = "center";
+  x.fillText("季語",0,-24); x.fillText("帖",0,26);
+  x.restore();
+  const a = document.createElement("a");
+  a.download = `kigocho-${now.getFullYear()}${String(now.getMonth()+1).padStart(2,"0")}${String(now.getDate()).padStart(2,"0")}.png`;
+  a.href = c.toDataURL("image/png");
+  a.click();
+  toast("短冊のPNGを保存しました");
+}
+
+// 初期化
+(function init(){
+  const now = new Date();
+  const season = seasonOf(now);
+  currentSeasonFilter = season;
+  $("todaySeason").textContent = SEASONS[season].name;
+  $("todayDate").textContent = `${now.getMonth()+1}月${now.getDate()}日（歳時記では${SEASONS[season].name}）`;
+  const t = todayKigoEntry();
+  $("todayKigo").textContent = t.entry[0];
+  $("todayKigoRead").textContent = t.entry[1];
+  ["line1","line2","line3"].forEach(id=>$(id).addEventListener("input",renderJudge));
+  $("kigoSearch").addEventListener("input",renderKigo);
+  $("btnSave").addEventListener("click",saveHaiku);
+  $("btnCopy").addEventListener("click",copyHaiku);
+  $("btnPng").addEventListener("click",savePng);
+  $("btnClear").addEventListener("click",()=>{ ["line1","line2","line3"].forEach(id=>$(id).value=""); renderJudge(); $("line1").focus(); });
+  $("btnGenerate").addEventListener("click",()=>{
+    const s = currentSeasonFilter || seasonOf(new Date());
+    generate(s, pick(KIGO[s]));
+    toast(`${SEASONS[s].name}の季語で一句作りました。直して自分の句にできます`);
+  });
+  $("btnToday").addEventListener("click",()=>{
+    const tt = todayKigoEntry();
+    generate(tt.season, tt.entry);
+    toast(`今日の季語「${tt.entry[0]}」で一句作りました`);
+  });
+  renderTabs(); renderKigo(); renderShelf(); renderJudge();
+})();
+</script>
+</body>
+</html>
