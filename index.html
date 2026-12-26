@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>季語帖 — KIGOCHŌ | 季語カレンダーと俳句づくり</title>
-<meta name="description" content="四季64の季語を引ける歳時記カレンダー。今日の季語、5・7・5の音数カウンター、おまかせ生成、短冊コレクションとPNG保存。">
+<meta name="description" content="四季64の季語を引ける歳時記カレンダー。今日の季語、5・7・5の音数カウンター、おまかせ生成、季節当てクイズと間違い復習、短冊コレクションとPNG保存。">
 <meta name="theme-color" content="#1d2733">
 <meta name="color-scheme" content="dark">
 <style>
@@ -96,6 +96,29 @@ button[aria-pressed="true"]{background:var(--paper);color:var(--ink);border-colo
 .empty-note{color:var(--muted);font-size:14px;border:1px dashed var(--line);border-radius:var(--r-l);padding:18px;text-align:center}
 .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,16px);background:var(--paper);color:var(--ink);padding:12px 20px;border-radius:999px;font-weight:700;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;box-shadow:var(--shadow);z-index:20;max-width:90vw;text-align:center}
 .toast.show{opacity:1;transform:translate(-50%,0)}
+/* 歳時記クイズ */
+.quiz-slip{background:linear-gradient(175deg,var(--paper),var(--paper2));color:var(--ink);border-radius:var(--r-l);padding:26px 22px 20px;text-align:center;position:relative;box-shadow:var(--shadow)}
+.quiz-slip::before{content:"";position:absolute;inset:8px;border:1px solid rgba(43,38,32,.22);border-radius:8px;pointer-events:none}
+.quiz-q{font-size:12px;letter-spacing:.22em;color:var(--ink-soft);font-weight:700}
+.quiz-word{font-family:var(--font-min);font-size:clamp(40px,8vw,58px);line-height:1.25;margin:8px 0 2px;letter-spacing:.08em}
+.quiz-read{color:var(--ink-soft);font-size:15px}
+.quiz-cat{display:inline-block;margin-top:10px;border:1px solid rgba(43,38,32,.35);border-radius:999px;padding:2px 12px;font-size:12px;font-weight:700;color:var(--ink-soft)}
+.quiz-choices{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+@media(max-width:560px){.quiz-choices{grid-template-columns:repeat(2,1fr)}}
+.quiz-choices button{min-height:64px;font-family:var(--font-min);font-size:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;line-height:1.2}
+.quiz-choices button small{font-family:var(--font-ui);font-size:11px;color:var(--muted);font-weight:700}
+.quiz-choices button .dot{margin-bottom:4px}
+.quiz-choices button.correct{background:#1e5c46;border-color:#8fd0a8;color:#fff}
+.quiz-choices button.correct small{color:#cdeeda}
+.quiz-choices button.wrong{background:#6e2a1c;border-color:#f0a08e;color:#fff}
+.quiz-choices button.wrong small{color:#f6d3c8}
+.quiz-choices button:disabled{cursor:default;opacity:.92}
+.quiz-feedback{margin-top:14px;font-size:15px;min-height:1.7em}
+.quiz-feedback strong{color:#f2c94c}
+.quiz-bar{height:8px;background:#16202b;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin:14px 0 4px}
+.quiz-bar i{display:block;height:100%;background:var(--shu);width:0;transition:width .25s ease}
+.wrong-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.wrong-list button{font-family:var(--font-min);font-size:16px}
 footer{color:var(--muted);font-size:13px;margin-top:36px;border-top:1px solid var(--line);padding-top:18px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
@@ -155,6 +178,18 @@ footer{color:var(--muted);font-size:13px;margin-top:36px;border-top:1px solid va
       <input class="search" id="kigoSearch" type="search" placeholder="季語を検索（例：ほたる、雪、祭）" aria-label="季語を検索">
       <div class="kigo-grid" id="kigoGrid"></div>
       <div class="kigo-detail" id="kigoDetail" aria-live="polite"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="quizH">
+      <h2 id="quizH">歳時記クイズ</h2>
+      <p class="hint">季語の季節を当てる10問。歳時記の季節は暦とずれるものもあります（彼岸は春、彼岸花は秋）。間違えた季語は復習帳に残り、復習で正解すると消えます。キー1〜4でも答えられます。</p>
+      <div class="stats" id="quizStats"></div>
+      <div id="quizArea"></div>
+      <div class="row">
+        <button type="button" class="primary" id="btnQuiz">クイズをはじめる</button>
+        <button type="button" id="btnReview">間違いだけ復習する</button>
+      </div>
+      <div id="wrongBox"></div>
     </section>
 
     <section class="panel" aria-labelledby="shelfH">
@@ -552,6 +587,116 @@ function savePng(){
   toast("短冊のPNGを保存しました");
 }
 
+// ---- 歳時記クイズ ----
+const quizStore = {
+  load(){ try{ const v = JSON.parse(localStorage.getItem("kigocho-quiz")||"null");
+    if(!v||typeof v!=="object") return {best:0,answered:0,correct:0,wrong:{}};
+    const wrong = {};
+    if(v.wrong&&typeof v.wrong==="object") for(const [k,n] of Object.entries(v.wrong))
+      if(typeof k==="string"&&Number.isFinite(n)&&n>0) wrong[k]=Math.min(99,Math.floor(n));
+    const num = x => Number.isFinite(x)&&x>=0 ? Math.floor(x) : 0;
+    return {best:Math.min(10,num(v.best)),answered:num(v.answered),correct:num(v.correct),wrong};
+  }catch(e){ return {best:0,answered:0,correct:0,wrong:{}}; } },
+  save(v){ try{ localStorage.setItem("kigocho-quiz",JSON.stringify(v)); }catch(e){} }
+};
+let quizData = quizStore.load();
+let quiz = null; // {queue:[{season,entry}], idx, score, streak, bestStreak, review, answeredThis}
+const ALL_KIGO = Object.keys(SEASONS).flatMap(s=>KIGO[s].map(entry=>({season:s,entry})));
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function renderQuizStats(){
+  const wrongN = Object.keys(quizData.wrong).length;
+  const rate = quizData.answered ? Math.round(quizData.correct/quizData.answered*100) : null;
+  $("quizStats").innerHTML =
+    `<span>自己ベスト <b>${quizData.best}</b> / 10</span>`+
+    `<span>通算正解率 <b>${rate===null?"—":rate+"%"}</b>（${quizData.correct}/${quizData.answered}問）</span>`+
+    `<span>復習帳 <b>${wrongN}</b>語</span>`;
+  $("btnReview").disabled = wrongN===0;
+  $("btnReview").textContent = wrongN ? `間違いだけ復習する（${wrongN}語）` : "間違いだけ復習する";
+  const box = $("wrongBox");
+  if(!wrongN){ box.innerHTML=""; return; }
+  const items = ALL_KIGO.filter(x=>quizData.wrong[x.entry[0]]);
+  box.innerHTML = `<p class="hint" style="margin:16px 0 0">復習帳の季語（押すとその季語で一句作れます）</p><div class="wrong-list">`+
+    items.map(x=>`<button type="button" data-wrong="${x.entry[0]}"><span class="dot" style="background:${SEASONS[x.season].color}"></span> ${x.entry[0]}（${SEASONS[x.season].name}・×${quizData.wrong[x.entry[0]]}）</button>`).join("")+"</div>";
+  box.querySelectorAll("[data-wrong]").forEach(b=>b.addEventListener("click",()=>{
+    const x = ALL_KIGO.find(y=>y.entry[0]===b.dataset.wrong);
+    if(x){ generate(x.season,x.entry); $("compose").scrollIntoView({behavior:"smooth",block:"start"});
+      toast(`「${x.entry[0]}」（${SEASONS[x.season].name}）で一句作りました`); }
+  }));
+}
+function startQuiz(review){
+  let queue;
+  if(review){
+    queue = shuffle(ALL_KIGO.filter(x=>quizData.wrong[x.entry[0]])).slice(0,10);
+    if(!queue.length){ toast("復習帳は空です。まずクイズに挑戦してみてください"); return; }
+  }else{
+    // 季節の偏りを避ける: 各季節2問＋残り2問をランダムな季節から
+    const seasons = shuffle(Object.keys(SEASONS).slice());
+    queue = [];
+    seasons.forEach((s,i)=>{ queue.push(...shuffle(KIGO[s].slice()).slice(0,i<2?3:2).map(entry=>({season:s,entry}))); });
+    shuffle(queue);
+  }
+  quiz = {queue, idx:0, score:0, streak:0, bestStreak:0, review:!!review, locked:false};
+  renderQuestion();
+}
+function renderQuestion(){
+  const q = quiz.queue[quiz.idx];
+  const area = $("quizArea");
+  area.innerHTML =
+    `<div class="quiz-slip"><div class="quiz-q">${quiz.review?"復習":"歳時記クイズ"} ${quiz.idx+1} / ${quiz.queue.length}問目・${quiz.score}問正解${quiz.streak>=2?`・${quiz.streak}連続正解中`:""}</div>`+
+    `<div class="quiz-word">${q.entry[0]}</div><div class="quiz-read">${q.entry[1]}</div>`+
+    `<span class="quiz-cat">分類：${q.entry[2]}</span></div>`+
+    `<div class="quiz-bar" aria-hidden="true"><i style="width:${quiz.idx/quiz.queue.length*100}%"></i></div>`+
+    `<div class="quiz-choices" role="group" aria-label="季節を選ぶ">`+
+    Object.keys(SEASONS).map((s,i)=>`<button type="button" data-season="${s}"><span class="dot" style="background:${SEASONS[s].color}"></span>${SEASONS[s].name}<small>${SEASONS[s].months}・キー${i+1}</small></button>`).join("")+
+    `</div><p class="quiz-feedback" id="quizFeedback" aria-live="polite"></p><div class="row" id="quizNextRow"></div>`;
+  area.querySelectorAll("[data-season]").forEach(b=>b.addEventListener("click",()=>answerQuiz(b.dataset.season)));
+  const first = area.querySelector("[data-season]"); if(first) first.focus({preventScroll:true});
+}
+function answerQuiz(choice){
+  if(!quiz||quiz.locked) return;
+  quiz.locked = true;
+  const q = quiz.queue[quiz.idx];
+  const ok = choice===q.season;
+  quizData.answered++;
+  if(ok){
+    quiz.score++; quiz.streak++; quiz.bestStreak=Math.max(quiz.bestStreak,quiz.streak); quizData.correct++;
+    if(quizData.wrong[q.entry[0]]){ delete quizData.wrong[q.entry[0]]; }
+  }else{
+    quiz.streak=0;
+    quizData.wrong[q.entry[0]] = (quizData.wrong[q.entry[0]]||0)+1;
+  }
+  quizStore.save(quizData);
+  $("quizArea").querySelectorAll("[data-season]").forEach(b=>{
+    b.disabled = true;
+    if(b.dataset.season===q.season){ b.classList.add("correct"); b.insertAdjacentHTML("beforeend","<small>○ 正解</small>"); }
+    else if(b.dataset.season===choice){ b.classList.add("wrong"); b.insertAdjacentHTML("beforeend","<small>× あなたの答え</small>"); }
+  });
+  const bar = $("quizArea").querySelector(".quiz-bar i");
+  if(bar) bar.style.width = ((quiz.idx+1)/quiz.queue.length*100)+"%";
+  $("quizFeedback").innerHTML = ok
+    ? `<strong>○ 正解。</strong>「${q.entry[0]}」は${SEASONS[q.season].name}の季語。${q.entry[3]}`
+    : `<strong>× 残念。</strong>「${q.entry[0]}」は${SEASONS[q.season].name}（${SEASONS[q.season].months}）の季語。${q.entry[3]} 復習帳に入れました。`;
+  const last = quiz.idx+1>=quiz.queue.length;
+  $("quizNextRow").innerHTML = `<button type="button" class="primary" id="btnQuizNext">${last?"結果を見る":"次の問題"}</button>`;
+  $("btnQuizNext").addEventListener("click",()=>{ if(last) finishQuiz(); else { quiz.idx++; quiz.locked=false; renderQuestion(); } });
+  $("btnQuizNext").focus({preventScroll:true});
+  renderQuizStats();
+}
+function finishQuiz(){
+  const n = quiz.queue.length, score = quiz.score;
+  const isBest = !quiz.review && score>quizData.best;
+  if(isBest){ quizData.best = score; quizStore.save(quizData); }
+  const rank = score===n ? "歳時記の達人" : score>=n*0.8 ? "俳人の卵" : score>=n*0.5 ? "季語見習い" : "帖を開いたばかり";
+  $("quizArea").innerHTML =
+    `<div class="quiz-slip"><div class="quiz-q">${quiz.review?"復習":"歳時記クイズ"}の結果</div>`+
+    `<div class="quiz-word">${score} / ${n}問</div>`+
+    `<div class="quiz-read">称号：${rank}${quiz.bestStreak>=3?`・最大${quiz.bestStreak}連続正解`:""}${isBest?"・自己ベスト更新":""}</div></div>`+
+    `<p class="quiz-feedback">${Object.keys(quizData.wrong).length?`復習帳に${Object.keys(quizData.wrong).length}語残っています。下の「間違いだけ復習する」で消していきましょう。`:"復習帳は空です。四季の感覚が身についてきました。"}</p>`;
+  quiz = null;
+  renderQuizStats();
+  $("btnQuiz").focus({preventScroll:true});
+}
+
 // 初期化
 (function init(){
   const now = new Date();
@@ -578,7 +723,15 @@ function savePng(){
     generate(tt.season, tt.entry);
     toast(`今日の季語「${tt.entry[0]}」で一句作りました`);
   });
-  renderTabs(); renderKigo(); renderShelf(); renderJudge();
+  $("btnQuiz").addEventListener("click",()=>startQuiz(false));
+  $("btnReview").addEventListener("click",()=>startQuiz(true));
+  document.addEventListener("keydown",e=>{
+    if(!quiz||quiz.locked||e.metaKey||e.ctrlKey||e.altKey) return;
+    if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    const i = ["1","2","3","4"].indexOf(e.key);
+    if(i>=0) answerQuiz(Object.keys(SEASONS)[i]);
+  });
+  renderTabs(); renderKigo(); renderShelf(); renderJudge(); renderQuizStats();
 })();
 </script>
 </body>
