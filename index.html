@@ -57,6 +57,10 @@ button:active{transform:translateY(1px)}
 button.primary{background:var(--shu);border-color:var(--shu-deep);color:#fff}
 button.primary:hover{background:var(--shu-deep)}
 button[aria-pressed="true"]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+button:disabled{opacity:.45;cursor:default}
+.shelf-tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.shelf-tools .search{flex:1;min-width:200px;margin-bottom:0}
+.draft-note{color:var(--muted);font-size:12px;min-height:1.5em;margin:8px 0 0}
 /* パネル */
 .panel{background:rgba(36,50,66,.72);border:1px solid var(--line);border-radius:var(--r-xl);padding:22px;margin-bottom:20px}
 .panel h2{font-family:var(--font-min);font-size:22px;margin:0 0 4px;letter-spacing:.1em}
@@ -156,7 +160,7 @@ footer{color:var(--muted);font-size:13px;margin-top:36px;border-top:1px solid va
   <main>
     <section class="panel" id="compose" aria-labelledby="composeH">
       <h2 id="composeH">一句つくる</h2>
-      <p class="hint">かなで入力すると音数が正確に数えられます（漢字は1字=1音として概算）。季語が入ると判定に表示されます。</p>
+      <p class="hint">かなで入力すると音数が正確に数えられます（漢字は1字=1音として概算）。季語が入ると判定に表示され、季語が2つ以上入る「季重なり」も知らせます。作りかけの句は下書きとして自動保存されます。</p>
       <div class="lines">
         <div class="line-row"><label for="line1">上の句</label><input id="line1" maxlength="30" placeholder="ふるいけや" autocomplete="off"><div class="count" id="count1" aria-live="polite">0 / 5</div></div>
         <div class="line-row"><label for="line2">中の句</label><input id="line2" maxlength="30" placeholder="かわずとびこむ" autocomplete="off"><div class="count" id="count2" aria-live="polite">0 / 7</div></div>
@@ -168,7 +172,9 @@ footer{color:var(--muted);font-size:13px;margin-top:36px;border-top:1px solid va
         <button type="button" id="btnGenerate">おまかせで一句</button>
         <button type="button" id="btnToday">今日の季語で一句</button>
         <button type="button" id="btnClear">消す</button>
+        <button type="button" id="btnUndoCompose" disabled>ひとつ戻す</button>
       </div>
+      <p class="draft-note" id="draftNote" aria-live="polite"></p>
     </section>
 
     <section class="panel" aria-labelledby="kigoH">
@@ -196,6 +202,10 @@ footer{color:var(--muted);font-size:13px;margin-top:36px;border-top:1px solid va
       <h2 id="shelfH">短冊の棚</h2>
       <p class="hint">残した句はこの端末に保存されます。四季すべての季語を使い切るのが帖の完成です。</p>
       <div class="stats" id="stats"></div>
+      <div class="shelf-tools">
+        <input class="search" id="shelfSearch" type="search" placeholder="棚の句を検索（句・季語・日付）" aria-label="棚の句を検索">
+        <button type="button" id="btnUndoDelete" disabled>外した短冊を戻す</button>
+      </div>
       <div class="shelf" id="shelf"></div>
     </section>
   </main>
@@ -316,6 +326,17 @@ const store = {
   save(v){ try{ localStorage.setItem("kigocho-shelf",JSON.stringify(v)); return true; }catch(e){ return false; } }
 };
 let shelf = store.load();
+function sanitizeDraft(v){
+  if(!Array.isArray(v)||v.length!==3) return ["","",""];
+  return v.map(x=>typeof x==="string"?x.slice(0,30):"");
+}
+const draftStore = {
+  load(){ try{ return sanitizeDraft(JSON.parse(localStorage.getItem("kigocho-draft")||"null")); }catch(e){ return ["","",""]; } },
+  save(v){ try{ localStorage.setItem("kigocho-draft",JSON.stringify(sanitizeDraft(v))); }catch(e){} }
+};
+let composeUndo = null; // {lines,label}
+let lastDeleted = null; // {item,idx}
+let draftRestored = false;
 let currentSeasonFilter = null;
 let selectedKigo = null; // {season, word, read}
 
@@ -337,19 +358,57 @@ function mora(text){
   }
   return n;
 }
-function findKigo(text){
+// 「ひかり」の中の「かり（雁）」のような、季語でない言い回しの中の一致は数えない
+const KIGO_FALSE_FRIENDS = ["ひかり","あかり","はっきり","すっきり","もしも","ちょうど","ゆきさき","かりもの","かりる"];
+function findAllKigo(text){
   const t = text.replace(/\s/g,"");
-  let best = null;
+  const falseSpans = [];
+  for(const w of KIGO_FALSE_FRIENDS){
+    let i = t.indexOf(w);
+    while(i>=0){ falseSpans.push([i,i+w.length]); i = t.indexOf(w,i+1); }
+  }
+  const matches = [];
   for(const [season,list] of Object.entries(KIGO)){
     for(const [word,read] of list){
-      if(t.includes(word)||t.includes(read)){
-        if(!best || read.length > best.read.length) best = {season,word,read};
+      for(const form of new Set([word,read])){
+        let i = t.indexOf(form);
+        while(i>=0){
+          const end = i+form.length;
+          const inFalse = form.length<Math.max(...KIGO_FALSE_FRIENDS.map(w=>w.length),0) &&
+            falseSpans.some(([a,b])=>i>=a&&end<=b&&end-i<b-a);
+          if(!inFalse) matches.push({season,word,read,start:i,end,len:form.length});
+          i = t.indexOf(form,i+1);
+        }
       }
     }
   }
-  return best;
+  // 長い一致を優先し、重なる短い一致（彼岸花の中の彼岸、初雪の中の雪）は季重なりに数えない
+  matches.sort((a,b)=>b.len-a.len||a.start-b.start);
+  const accepted = [];
+  for(const m of matches){
+    if(!accepted.some(a=>m.start<a.end&&a.start<m.end)) accepted.push(m);
+  }
+  accepted.sort((a,b)=>a.start-b.start);
+  const seen = new Set(), out = [];
+  for(const m of accepted){ if(!seen.has(m.word)){ seen.add(m.word); out.push(m); } }
+  return out;
+}
+function findKigo(text){
+  const all = findAllKigo(text);
+  return all.slice().sort((a,b)=>b.read.length-a.read.length||a.start-b.start)[0] || null;
 }
 function lines(){ return [$("line1").value.trim(),$("line2").value.trim(),$("line3").value.trim()]; }
+function setLines(ls){
+  $("line1").value = ls[0]||""; $("line2").value = ls[1]||""; $("line3").value = ls[2]||"";
+  renderJudge();
+}
+function snapshotCompose(label){
+  const cur = lines();
+  if(!cur.some(Boolean)) return;
+  composeUndo = {lines:cur,label};
+  const b = $("btnUndoCompose");
+  b.disabled = false; b.textContent = `ひとつ戻す（${label}）`;
+}
 function toast(msg){
   const el = $("toast"); el.textContent = msg; el.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(()=>el.classList.remove("show"),2600);
@@ -382,17 +441,27 @@ function renderJudge(){
     el.className = "count" + (n===targets[i] ? " ok" : n>targets[i] ? " over" : "");
     if(n!==targets[i]) allOk = false;
   });
-  const found = findKigo(ls.join(""));
+  draftStore.save(ls);
+  const note = $("draftNote");
+  if(note) note.textContent = ls.some(Boolean)
+    ? (draftRestored ? "前回の下書きを復元しました。下書きはこの端末に自動保存されます。" : "下書きはこの端末に自動保存されます。再読み込みしても続きから詠めます。")
+    : "";
+  const all = findAllKigo(ls.join(""));
+  const found = all.slice().sort((a,b)=>b.read.length-a.read.length||a.start-b.start)[0] || null;
   const j = $("judge");
+  const kasanari = all.length>=2
+    ? `季重なりです：${all.map(x=>`<strong>${x.word}</strong>（${SEASONS[x.season].name}）`).join("と")}。季語は一つに絞ると景色が澄みます。`
+    : "";
   if(!ls.some(Boolean)){ j.textContent = "上の句・中の句・下の句を入れてみましょう。おまかせ生成から始めても大丈夫です。"; }
-  else if(allOk && found){ j.innerHTML = `五七五が揃いました。季語は <strong>${found.word}</strong>（${SEASONS[found.season].name}）。短冊に残せます。`; }
+  else if(allOk && found){ j.innerHTML = `五七五が揃いました。季語は <strong>${found.word}</strong>（${SEASONS[found.season].name}）。短冊に残せます。${kasanari}`; }
   else if(allOk){ j.textContent = "五七五が揃いました。季語が入ると、季節の景色が立ちます。季語カレンダーから選んでみてください。"; }
-  else if(found){ j.innerHTML = `季語 <strong>${found.word}</strong>（${SEASONS[found.season].name}）が入っています。音数を五七五に整えてみましょう。`; }
+  else if(found){ j.innerHTML = `季語 <strong>${found.word}</strong>（${SEASONS[found.season].name}）が入っています。音数を五七五に整えてみましょう。${kasanari}`; }
   else { j.textContent = "音数を五七五に整えてみましょう。字余り・字足らずも俳句の味ですが、まずは定型から。"; }
   renderTanzaku();
 }
 function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
 function generate(season, kigoEntry){
+  snapshotCompose("生成の前");
   // kigoEntry: [word, read, cat, note]
   const [word,read] = kigoEntry;
   const len = mora(read);
@@ -481,7 +550,11 @@ function renderShelf(){
     p.textContent = "まだ短冊がありません。最初の一句を残してみましょう。";
     box.appendChild(p); return;
   }
+  const q = ($("shelfSearch") ? $("shelfSearch").value.trim() : "");
+  let shownShelf = 0;
   shelf.slice().reverse().forEach((item,ri)=>{
+    if(q && !(item.lines.join("").includes(q)||item.kigo.includes(q)||item.date.includes(q)||SEASONS[item.season].name.includes(q))) return;
+    shownShelf++;
     const idx = shelf.length-1-ri;
     const div = document.createElement("div"); div.className = "shelf-item";
     const strip = document.createElement("div"); strip.className = "strip";
@@ -493,24 +566,36 @@ function renderShelf(){
     poem.appendChild(small);
     const load = document.createElement("button"); load.type = "button"; load.textContent = "短冊に映す";
     load.addEventListener("click",()=>{
-      $("line1").value = item.lines[0]; $("line2").value = item.lines[1]; $("line3").value = item.lines[2];
-      renderJudge(); window.scrollTo({top:0,behavior:"smooth"});
+      snapshotCompose("短冊に映す前");
+      setLines(item.lines);
+      window.scrollTo({top:0,behavior:"smooth"});
     });
     const del = document.createElement("button"); del.type = "button"; del.textContent = "外す";
     del.setAttribute("aria-label", `「${item.lines.join(" ")}」を棚から外す`);
     del.addEventListener("click",()=>{
-      shelf.splice(idx,1);
-      if(!store.save(shelf)) toast("保存できませんでした。ブラウザの保存容量を確認してください");
+      const removed = shelf.splice(idx,1)[0];
+      if(!store.save(shelf)){ shelf.splice(idx,0,removed); toast("保存できませんでした。ブラウザの保存容量を確認してください"); return; }
+      lastDeleted = {item:removed,idx};
+      $("btnUndoDelete").disabled = false;
       renderShelf(); renderKigo();
-      toast("短冊を棚から外しました");
+      toast("短冊を棚から外しました。「外した短冊を戻す」で戻せます");
     });
     div.append(strip,poem,load,del);
     box.appendChild(div);
   });
+  if(q && !shownShelf){
+    const p = document.createElement("p");
+    p.className = "empty-note";
+    p.textContent = `「${q}」に当たる短冊は棚にありません。検索を消すと全部見えます。`;
+    box.appendChild(p);
+  }
 }
 function saveHaiku(){
   const ls = lines();
   if(!ls.some(Boolean)){ toast("まず一句入れてみましょう。おまかせ生成でも大丈夫です"); return; }
+  const missing = ["上の句","中の句","下の句"].filter((_,i)=>!ls[i]);
+  if(missing.length){ toast(`${missing.join("・")}が空です。三句そろえてから短冊に残しましょう`); return; }
+  if(shelf.some(x=>x.lines.join("\n")===ls.join("\n"))){ toast("同じ句がすでに棚にあります。二重には残しません"); return; }
   const found = findKigo(ls.join(""));
   const now = new Date();
   shelf.push({
@@ -707,12 +792,28 @@ function finishQuiz(){
   const t = todayKigoEntry();
   $("todayKigo").textContent = t.entry[0];
   $("todayKigoRead").textContent = t.entry[1];
-  ["line1","line2","line3"].forEach(id=>$(id).addEventListener("input",renderJudge));
+  ["line1","line2","line3"].forEach(id=>$(id).addEventListener("input",()=>{ draftRestored = false; renderJudge(); }));
   $("kigoSearch").addEventListener("input",renderKigo);
   $("btnSave").addEventListener("click",saveHaiku);
   $("btnCopy").addEventListener("click",copyHaiku);
   $("btnPng").addEventListener("click",savePng);
-  $("btnClear").addEventListener("click",()=>{ ["line1","line2","line3"].forEach(id=>$(id).value=""); renderJudge(); $("line1").focus(); });
+  $("btnClear").addEventListener("click",()=>{ snapshotCompose("消す前"); setLines(["","",""]); $("line1").focus(); });
+  $("btnUndoCompose").addEventListener("click",()=>{
+    if(!composeUndo) return;
+    const prev = composeUndo; composeUndo = null;
+    $("btnUndoCompose").disabled = true; $("btnUndoCompose").textContent = "ひとつ戻す";
+    setLines(prev.lines);
+    toast(`${prev.label}の句に戻しました`);
+  });
+  $("shelfSearch").addEventListener("input",renderShelf);
+  $("btnUndoDelete").addEventListener("click",()=>{
+    if(!lastDeleted) return;
+    shelf.splice(Math.min(lastDeleted.idx,shelf.length),0,lastDeleted.item);
+    if(!store.save(shelf)){ shelf.splice(shelf.indexOf(lastDeleted.item),1); toast("保存できませんでした。ブラウザの保存容量を確認してください"); return; }
+    lastDeleted = null; $("btnUndoDelete").disabled = true;
+    renderShelf(); renderKigo();
+    toast("短冊を棚に戻しました");
+  });
   $("btnGenerate").addEventListener("click",()=>{
     const s = currentSeasonFilter || seasonOf(new Date());
     generate(s, pick(KIGO[s]));
@@ -731,6 +832,8 @@ function finishQuiz(){
     const i = ["1","2","3","4"].indexOf(e.key);
     if(i>=0) answerQuiz(Object.keys(SEASONS)[i]);
   });
+  const draft = draftStore.load();
+  if(draft.some(Boolean)){ draftRestored = true; $("line1").value = draft[0]; $("line2").value = draft[1]; $("line3").value = draft[2]; }
   renderTabs(); renderKigo(); renderShelf(); renderJudge(); renderQuizStats();
 })();
 </script>
